@@ -24,9 +24,30 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}.hide{display:none!im
 @media print{body{background:#fff}.layout{display:block;max-width:none;margin:0;padding:0}nav,header,footer,.actions,button,.notice,.status{display:none!important}.page{display:none!important}.page.active{display:block!important}.panel{box-shadow:none;border:0;padding:0;margin:0}.table-wrap{overflow:visible;border:0}table{min-width:0;width:100%}th{position:static}th,td{font-size:10pt;padding:6px;border:1px solid #ccc}.stats{grid-template-columns:repeat(4,1fr)}}
 footer{max-width:1240px;margin:0 auto;padding:0 16px 25px;color:var(--muted);font-size:12px}
 @media(max-width:850px){.layout{grid-template-columns:1fr}nav{position:static;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{grid-template-columns:1fr}.field.full{grid-column:auto}}
-</style></head>
+</style>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+</head>
 <body>
-<header><div><h1>Controle Jurídico Local</h1><p>Uso exclusivo neste computador • banco IndexedDB • sem sincronização ou envio para nuvem</p></div><div class="status" id="dbStatus">Verificando banco local…</div></header>
+<header><div><h1>Controle Jurídico Local</h1><p>Gestão de processos • armazenamento local com sincronização autenticada pelo Firebase</p></div>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+ <div class="status" id="dbStatus">Verificando banco local…</div>
+ <div class="status" id="cloudStatus">Firebase: aguardando login</div>
+</div></header>
+<div class="layout" style="display:block;max-width:1240px">
+ <section class="panel" id="cloudLogin">
+  <h2>Sincronização segura — Firebase</h2>
+  <p class="muted">Entre com o usuário autorizado no projeto Sistema de Processos. Os registros serão sincronizados entre os aparelhos após a autenticação.</p>
+  <div class="grid">
+   <div class="field"><label>E-mail cadastrado no Firebase Authentication</label><input id="fbEmail" type="email" autocomplete="username" placeholder="Seu e-mail"></div>
+   <div class="field"><label>Senha</label><input id="fbPassword" type="password" autocomplete="current-password" placeholder="Sua senha"></div>
+  </div>
+  <div class="actions"><button class="btn" id="fbLoginBtn" type="button">Conectar e sincronizar</button><button class="btn secondary" id="fbLogoutBtn" type="button">Sair da conta</button></div>
+  <div class="small muted" id="fbMessage">Os dados locais não serão apagados ao conectar. Faça backup antes da primeira sincronização.</div>
+  <div class="notice warn">Importante: nesta versão, os cadastros e textos sincronizam. Arquivos anexados (PDFs, imagens e outros blobs) continuam armazenados localmente em cada navegador; a sincronização de arquivos exige configurar também o Firebase Storage.</div>
+ </section>
+</div>
 <div class="layout">
 <nav id="nav">
 <button class="active" data-page="inicio">▦ Visão geral</button>
@@ -145,7 +166,8 @@ footer{max-width:1240px;margin:0 auto;padding:0 16px 25px;color:var(--muted);fon
 <hr><h3>3. Conferir integridade do banco</h3><button class="btn secondary" onclick="runIntegrityCheck()">Verificar estrutura e relacionamentos</button><div id="integrityResult"></div>
 </div></section>
 <section class="page" id="page-testes"><div class="panel"><h2>Testes de persistência</h2><div class="notice">Os testes gravam registros com prefixo “TESTE AUTOMÁTICO” em uma área técnica separada e os removem ao final. Eles não devem alterar seus processos reais.</div><div class="actions"><button class="btn" onclick="runPersistenceTests()">Executar bateria de testes</button></div><div id="testResults"></div><h3>O que será testado</h3><ul><li>Abertura e disponibilidade do IndexedDB.</li><li>Gravação, leitura e exclusão transacionais de registro de teste.</li><li>Persistência após fechar e reabrir a página: teste manual orientado.</li><li>Consistência entre referências de processo e itens vinculados.</li><li>Exportação JSON e integridade estrutural.</li></ul><div class="notice warn">O teste automatizado nesta página não consegue fechar e reabrir o navegador por você. Para validar persistência após reinício, crie um registro de teste, feche o navegador, reabra este mesmo arquivo e confira se continua listado.</div></div></section>
-<section class="page" id="page-config"><div class="panel"><h2>Configurações e segurança</h2><div class="notice warn">Este sistema é local, mas não é um sistema de segurança profissional nem substitui criptografia de disco, senha do Windows ou cópias externas. Quem tiver acesso ao mesmo perfil do navegador poderá acessar os dados.</div><p><b>Armazenamento:</b> IndexedDB (não localStorage). As operações de gravação são feitas em transações; em falha, a transação é abortada.</p><p><b>Arquivos:</b> armazenados como Blob no banco, sem converter para Base64.</p><p><b>Sincronização:</b> desativada por projeto. Este arquivo não envia dados a servidor.</p><p><b>Versão do esquema:</b> <span id="schemaVersion">—</span></p><p><b>Registros atuais:</b> <span id="dbCounts">—</span></p><div class="actions"><button class="btn secondary" onclick="requestPersistentStorage()">Solicitar armazenamento persistente ao navegador</button><button class="btn secondary" onclick="runIntegrityCheck()">Verificar integridade</button></div><div id="storageInfo" class="notice"></div></div></section>
+<section class="page" id="page-config"><div class="panel"><h2>Configurações e segurança</h2><div class="notice warn">Este sistema é local, mas não é um sistema de segurança profissional nem substitui criptografia de disco, senha do Windows ou cópias externas. Quem tiver acesso ao mesmo perfil do navegador poderá acessar os dados.</div><p><b>Armazenamento:</b> IndexedDB (não localStorage). As operações de gravação são feitas em transações; em falha, a transação é abortada.</p><p><b>Arquivos:</b> armazenados como Blob no banco, sem converter para Base64.</p><p><b>Sincronização:</b> Firebase Realtime Database, no caminho processosJuridicos/dados. A autenticação é individual por aparelho.</p>
+<p><b>Arquivos anexos:</b> permanecem locais nesta versão; não são enviados ao Realtime Database.</p><p><b>Versão do esquema:</b> <span id="schemaVersion">—</span></p><p><b>Registros atuais:</b> <span id="dbCounts">—</span></p><div class="actions"><button class="btn secondary" onclick="requestPersistentStorage()">Solicitar armazenamento persistente ao navegador</button><button class="btn secondary" onclick="runIntegrityCheck()">Verificar integridade</button></div><div id="storageInfo" class="notice"></div></div></section>
 </main></div>
 <footer>Controle Jurídico Local • versão de testes com banco transacional e módulos jurídicos ampliados. Não é integrado ao PJe/eproc e não protocola petições nem consulta processos automaticamente.</footer>
 <script>
@@ -153,6 +175,138 @@ footer{max-width:1240px;margin:0 auto;padding:0 16px 25px;color:var(--muted);fon
 const DB_NAME='ControleJuridicoLocalDB', DB_VERSION=2;
 const STORES=['processos','partes','prazos','documentos','acordos','movimentacoes','tarefas','pecas','pagamentos','auditoria','config','testes'];
 let db=null, busy=false;
+const FIREBASE_CONFIG={
+ apiKey:"AIzaSyBgXdDSTUi1E0MAPKxJE9fNDsIO7akbG1s",
+ authDomain:"sistema-de-processos-b3bb8.firebaseapp.com",
+ databaseURL:"https://sistema-de-processos-b3bb8-default-rtdb.firebaseio.com",
+ projectId:"sistema-de-processos-b3bb8",
+ storageBucket:"sistema-de-processos-b3bb8.firebasestorage.app",
+ messagingSenderId:"80912752153",
+ appId:"1:80912752153:web:5c9fa64d17cfa19f345488"
+};
+const CLOUD_PATH='processosJuridicos/dados';
+let fbApp=null,fbAuth=null,fbDb=null,fbUser=null,cloudListener=null,cloudReady=false,applyingCloud=false;
+const CLOUD_STORES=STORES.filter(s=>s!=='testes');
+const cloudRef=()=>fbDb.ref(CLOUD_PATH);
+function cloudStatus(message,error=false){
+ const el=$('cloudStatus');if(el){el.textContent='Firebase: '+message;el.style.background=error?'#7f1d1d':(cloudReady?'#1d5b42':'#24445d');}
+ const m=$('fbMessage');if(m)m.textContent=message;
+}
+function initFirebase(){
+ if(fbApp)return;
+ if(!window.firebase)throw new Error('SDK do Firebase não carregou. Verifique a internet e recarregue a página.');
+ fbApp=firebase.initializeApp(FIREBASE_CONFIG);
+ fbAuth=fbApp.auth();fbDb=fbApp.database();
+ fbAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(e=>cloudStatus('Não foi possível manter a sessão: '+e.message,true));
+}
+function safeCloudRecord(record){
+ const copy=JSON.parse(JSON.stringify(record));
+ // Blobs não são serializáveis no Realtime Database. Mantemos apenas metadados do anexo.
+ for(const k of ['arquivo']){
+  if(copy[k]&&copy[k].blob){delete copy[k].blob;copy[k].arquivoLocalOnly=true;}
+ }
+ return copy;
+}
+async function putLocalRemote(store,record){
+ const tx=db.transaction(store,'readwrite'),done=txDone(tx);
+ tx.objectStore(store).put(record);await done;
+}
+async function removeLocalRemote(store,id){
+ const tx=db.transaction(store,'readwrite'),done=txDone(tx);
+ tx.objectStore(store).delete(id);await done;
+}
+function deletionKey(store,id){return store+'__'+id;}
+async function pushRecord(store,record){
+ if(!cloudReady||applyingCloud||store==='testes')return;
+ const safe=safeCloudRecord(record);
+ await cloudRef().child(store).child(record.id).set(safe);
+}
+async function pushDelete(store,id){
+ if(!cloudReady||applyingCloud||store==='testes')return;
+ await cloudRef().child('_deleted').child(deletionKey(store,id)).set({store,id,deletedAt:now()});
+ await cloudRef().child(store).child(id).remove();
+}
+async function syncLocalToCloud(){
+ const snap=await cloudRef().once('value'),remote=snap.val()||{};
+ const local=await allData(),updates={};
+ const deleted=remote._deleted||{};
+ for(const store of CLOUD_STORES){
+  const rem=remote[store]||{};
+  for(const rec of (local[store]||[])){
+   const r=rem[rec.id], tomb=deleted[deletionKey(store,rec.id)];
+   const localTime=rec.updatedAt||rec.createdAt||'';
+   if(tomb&&(tomb.deletedAt||'')>=localTime&&!r)continue;
+   if(!r || localTime>(r.updatedAt||r.createdAt||'')){
+    updates[store+'/'+rec.id]=safeCloudRecord(rec);
+   }
+  }
+ }
+ if(Object.keys(updates).length)await cloudRef().update(updates);
+}
+async function applyCloudSnapshot(value){
+ if(!db||!fbUser)return;
+ const remote=value||{},deleted=remote._deleted||{};
+ applyingCloud=true;
+ try{
+  for(const store of CLOUD_STORES){
+   const localRows=await getAll(store),localMap=new Map(localRows.map(r=>[r.id,r]));
+   const remoteMap=remote[store]||{};
+   const allIds=new Set([...localMap.keys(),...Object.keys(remoteMap)]);
+   for(const id of allIds){
+    const l=localMap.get(id),r=remoteMap[id];
+    const tomb=deleted[deletionKey(store,id)];
+    const localTime=l?.updatedAt||l?.createdAt||'';
+    const remoteTime=r?.updatedAt||r?.createdAt||'';
+    if(tomb&&(tomb.deletedAt||'')>=localTime&&(tomb.deletedAt||'')>=remoteTime){
+     if(l)await removeLocalRemote(store,id);
+     continue;
+    }
+    if(r&&(!l||remoteTime>localTime)){
+     const restored={...r};
+     // Preserve locally stored Blob attachments when cloud record has only metadata.
+     if(l?.arquivo?.blob&&(!restored.arquivo||restored.arquivo.arquivoLocalOnly))restored.arquivo=l.arquivo;
+     await putLocalRemote(store,restored);
+    }else if(l&&!r&&!tomb){
+     await cloudRef().child(store).child(id).set(safeCloudRecord(l));
+    }else if(l&&r&&localTime>remoteTime){
+     await cloudRef().child(store).child(id).set(safeCloudRecord(l));
+    }
+   }
+  }
+ }finally{applyingCloud=false;}
+ await refresh();
+}
+function startCloudListener(){
+ if(cloudListener)cloudRef().off('value',cloudListener);
+ cloudListener=snap=>applyCloudSnapshot(snap.val()).catch(e=>cloudStatus('Erro ao aplicar dados: '+e.message,true));
+ cloudRef().on('value',cloudListener,e=>{cloudReady=false;cloudStatus('Falha na leitura do banco: '+e.message,true);});
+ cloudReady=true;cloudStatus('conectado — '+fbUser.email);
+}
+async function connectFirebase(){
+ try{
+  initFirebase();
+  const email=$('fbEmail').value.trim(),password=$('fbPassword').value;
+  if(!email||!password)throw new Error('Informe e-mail e senha do Firebase Authentication.');
+  $('fbLoginBtn').disabled=true;
+  await fbAuth.signInWithEmailAndPassword(email,password);
+ }catch(e){cloudReady=false;cloudStatus(e.message,true);}
+ finally{$('fbLoginBtn').disabled=false;}
+}
+function setupFirebaseAuth(){
+ try{
+  initFirebase();
+  fbAuth.onAuthStateChanged(async user=>{
+   fbUser=user;cloudReady=false;
+   if(!user){cloudStatus('aguardando login');return;}
+   try{
+    cloudStatus('conectando e comparando dados...');
+    await syncLocalToCloud();
+    startCloudListener();
+   }catch(e){cloudReady=false;cloudStatus('erro na sincronização: '+e.message,true);}
+  },e=>cloudStatus('erro de autenticação: '+e.message,true));
+ }catch(e){cloudStatus(e.message,true);}
+}
+
 const $=id=>document.getElementById(id);
 const now=()=>new Date().toISOString();
 const uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
@@ -372,7 +526,9 @@ function fileSafeName(s){return String(s).replace(/[^a-z0-9_-]+/gi,'_').slice(0,
 async function blobToBase64(blob){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]||'');r.onerror=()=>reject(r.error||new Error('Não foi possível ler arquivo para backup.'));r.readAsDataURL(blob);});}
 async function prepareBackupData(data){for(const store of ['documentos','pecas'])for(const d of data[store]){if(d.arquivo?.blob instanceof Blob){d.arquivo.base64=await blobToBase64(d.arquivo.blob);delete d.arquivo.blob;}}return data;}
 async function exportBackup(){try{const data=await prepareBackupData(await allData());const payload={app:'Controle Jurídico Local',schemaVersion:DB_VERSION,exportadoEm:now(),format:'controle-juridico-json-v1',data};const blob=new Blob([JSON.stringify(payload)],{type:'application/json'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='backup_controle_juridico_'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);notify('Backup gerado. Confira se o arquivo foi baixado e copie-o para local seguro.');}catch(e){showError(e);}}
-async function importBackup(){const file=$('backupFile').files[0];if(!file){notify('Selecione um arquivo JSON de backup.','error');return;}if(!confirm('A RESTAURAÇÃO SUBSTITUI TODOS OS DADOS ATUAIS. Faça backup antes. Continuar?'))return;try{const payload=JSON.parse(await file.text());if(payload.format!=='controle-juridico-json-v1'||!payload.data)throw new Error('Formato de backup não reconhecido.');for(const s of STORES)if(!Array.isArray(payload.data[s]))payload.data[s]=[];for(const s of STORES)if(!Array.isArray(payload.data[s]))throw new Error('Backup incompleto: tabela '+s+' ausente.');for(const store of ['documentos','pecas'])for(const d of payload.data[store]){if(d.arquivo?.base64){const raw=atob(d.arquivo.base64),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);d.arquivo.blob=new Blob([bytes],{type:d.arquivo.tipo||'application/octet-stream'});delete d.arquivo.base64;}}const tx=db.transaction(STORES,'readwrite');const done=txDone(tx);for(const s of STORES){const os=tx.objectStore(s);os.clear();for(const rec of payload.data[s])os.put(rec);}await done;notify('Restauração concluída e confirmada pela transação.');await refresh();}catch(e){showError(e);}}
+async function importBackup(){const file=$('backupFile').files[0];if(!file){notify('Selecione um arquivo JSON de backup.','error');return;}if(!confirm('A RESTAURAÇÃO SUBSTITUI TODOS OS DADOS ATUAIS. Faça backup antes. Continuar?'))return;try{const payload=JSON.parse(await file.text());if(payload.format!=='controle-juridico-json-v1'||!payload.data)throw new Error('Formato de backup não reconhecido.');for(const s of STORES)if(!Array.isArray(payload.data[s]))payload.data[s]=[];for(const s of STORES)if(!Array.isArray(payload.data[s]))throw new Error('Backup incompleto: tabela '+s+' ausente.');for(const store of ['documentos','pecas'])for(const d of payload.data[store]){if(d.arquivo?.base64){const raw=atob(d.arquivo.base64),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);d.arquivo.blob=new Blob([bytes],{type:d.arquivo.tipo||'application/octet-stream'});delete d.arquivo.base64;}}const tx=db.transaction(STORES,'readwrite');const done=txDone(tx);for(const s of STORES){const os=tx.objectStore(s);os.clear();for(const rec of payload.data[s])os.put(rec);}await done;
+ if(cloudReady){const updates={};for(const s of CLOUD_STORES)for(const r of payload.data[s])updates[s+'/'+r.id]=safeCloudRecord(r);if(Object.keys(updates).length)await cloudRef().update(updates);}
+ notify('Restauração concluída. Os registros foram enviados ao Firebase quando conectado.');await refresh();}catch(e){showError(e);}}
 async function runIntegrityCheck(){const box=$('integrityResult');box.innerHTML='Verificando…';try{const data=await allData(),ids=new Set(data.processos.map(p=>p.id)),issues=[];for(const s of STORES){const seen=new Set();for(const r of data[s]){if(!r.id)issues.push(`${s}: registro sem ID`);if(seen.has(r.id))issues.push(`${s}: ID duplicado ${r.id}`);seen.add(r.id);}}for(const s of ['prazos','documentos','acordos','movimentacoes','tarefas','pecas'])for(const r of data[s])if(r.processoId&&!ids.has(r.processoId))issues.push(`${s}: vínculo com processo inexistente (${r.id})`);const aids=new Set(data.acordos.map(a=>a.id));for(const r of data.pagamentos)if(r.acordoId&&!aids.has(r.acordoId))issues.push(`pagamentos: vínculo com acordo inexistente (${r.id})`);box.innerHTML=issues.length?`<div class="notice error"><b>Encontrados ${issues.length} problema(s):</b><ul>${issues.map(i=>`<li>${esc(i)}</li>`).join('')}</ul></div>`:'<div class="notice ok"><b>Integridade estrutural aprovada.</b> IDs presentes e vínculos de processos válidos. Isso não garante que os dados cadastrados estejam juridicamente corretos.</div>';}catch(e){box.innerHTML=`<div class="notice error">${esc(e.message||e)}</div>`;}}
 async function runPersistenceTests(){const box=$('testResults');box.innerHTML='';const results=[];const add=(n,ok,d)=>results.push({n,ok,d});let id=null;try{if(!db)throw new Error('Banco não aberto');add('Banco IndexedDB aberto',true,'Conexão ativa.');}catch(e){add('Banco IndexedDB aberto',false,e.message);}
 try{id='test-'+uid();const rec={id,descricao:'TESTE AUTOMÁTICO '+now(),createdAt:now()};const tx=db.transaction('testes','readwrite');const done=txDone(tx);tx.objectStore('testes').add(rec);await done;const got=await getOne('testes',id);if(got?.descricao!==rec.descricao)throw new Error('O registro lido difere do gravado.');add('Gravação e leitura transacional',true,'Registro de teste foi relido com o mesmo conteúdo.');}catch(e){add('Gravação e leitura transacional',false,e.message);}
