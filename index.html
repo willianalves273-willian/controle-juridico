@@ -326,6 +326,7 @@ async function writeOne(store,obj,action='GRAVAÇÃO'){
  tx.objectStore(store).put(obj);
  tx.objectStore('auditoria').put({id:uid(),quando:now(),acao:action,entidade:store,registroId:obj.id,descricao:action==='ATUALIZAÇÃO'?'Registro atualizado':'Registro criado'});
  await done;
+ if(cloudReady)await pushRecord(store,obj);
  return obj;
 }
 async function writeRecordAndOptions(store,obj,action,fields){
@@ -347,9 +348,13 @@ async function writeRecordAndOptions(store,obj,action,fields){
  await done;
  const cfg=await getOne('config','customOptions');
  window.__customOptions=cfg?.values||window.__customOptions||{};
+ if(cloudReady){
+  await pushRecord(store,obj);
+  await cloudRef().child('config/customOptions').set(cfg||{id:'customOptions',values:window.__customOptions,updatedAt:now()});
+ }
  return obj;
 }
-async function deleteOne(store,id){const tx=db.transaction([store,'auditoria'],'readwrite');const done=txDone(tx);tx.objectStore(store).delete(id);tx.objectStore('auditoria').put({id:uid(),quando:now(),acao:'EXCLUSÃO',entidade:store,registroId:id,descricao:'Registro excluído'});await done;}
+async function deleteOne(store,id){const tx=db.transaction([store,'auditoria'],'readwrite');const done=txDone(tx);tx.objectStore(store).delete(id);tx.objectStore('auditoria').put({id:uid(),quando:now(),acao:'EXCLUSÃO',entidade:store,registroId:id,descricao:'Registro excluído'});await done;if(cloudReady)await pushDelete(store,id);}
 async function allData(){const pairs=await Promise.all(STORES.map(async s=>[s,await getAll(s)]));return Object.fromEntries(pairs);}
 function formObject(form){const fd=new FormData(form),o={};for(const [k,v] of fd.entries()){if(v instanceof File)continue;o[k]=typeof v==='string'?v.trim():v;}return o;}
 function resetForm(id){
@@ -566,8 +571,12 @@ async function printAudiences(mode='all'){
 }
 
 async function downloadCSV(){try{const ps=await getAll('processos');const cols=['numero','tribunal','juizo','classe','autor','reu','assunto','valor','status','prioridade','digital','tutela','notas'];const csv=[cols.join(';'),...ps.map(p=>cols.map(k=>'"'+String(p[k]??'').replace(/"/g,'""')+'"').join(';'))].join('\r\n');const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='processos_'+new Date().toISOString().slice(0,10)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);}catch(e){showError(e);}}
-async function init(){try{if(!('indexedDB'in window))throw new Error('Este navegador não oferece IndexedDB.');db=await openDB();db.onversionchange=()=>{db.close();notify('O banco foi atualizado em outra aba. Feche e reabra esta página.','warn');};$('dbStatus').textContent='Banco local conectado';$('dbStatus').style.background='#1d5b42';await refresh();}catch(e){$('dbStatus').textContent='Falha no banco local';showError(e);}}
+$('fbLoginBtn').addEventListener('click',connectFirebase);
+$('fbPassword').addEventListener('keydown',e=>{if(e.key==='Enter')connectFirebase();});
+$('fbLogoutBtn').addEventListener('click',async()=>{try{if(fbAuth)await fbAuth.signOut();cloudReady=false;fbUser=null;cloudStatus('sessão encerrada');}catch(e){cloudStatus('erro ao sair: '+e.message,true);}});
+async function init(){try{if(!('indexedDB'in window))throw new Error('Este navegador não oferece IndexedDB.');db=await openDB();db.onversionchange=()=>{db.close();notify('O banco foi atualizado em outra aba. Feche e reabra esta página.','warn');};$('dbStatus').textContent='Banco local conectado';$('dbStatus').style.background='#1d5b42';await refresh();setupFirebaseAuth();}catch(e){$('dbStatus').textContent='Falha no banco local';showError(e);}}
 window.addEventListener('unhandledrejection',e=>showError(e.reason));
 init();
 </script>
 </body></html>
+
