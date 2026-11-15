@@ -68,6 +68,14 @@ footer{max-width:1240px;margin:0 auto;padding:0 16px 25px;color:var(--muted);fon
 <main>
 <section class="page active" id="page-inicio">
 <div class="stats"><div class="stat"><small>Processos cadastrados</small><strong id="nProcessos">0</strong></div><div class="stat"><small>Partes cadastradas</small><strong id="nPartes">0</strong></div><div class="stat"><small>Prazos em aberto</small><strong id="nPrazos">0</strong></div><div class="stat"><small>Documentos anexados</small><strong id="nDocs">0</strong></div></div>
+<div class="panel"><h2>Resumo financeiro e de processos</h2>
+<div class="stats">
+<div class="stat"><small>Valor total das causas</small><strong id="somaCausasExibida">R$ 0,00</strong></div>
+<div class="stat"><small>Quantidade de acordos</small><strong id="totalAcordosExibido">0</strong></div>
+<div class="stat"><small>Valor total dos acordos</small><strong id="somaAcordosExibida">R$ 0,00</strong></div>
+<div class="stat"><small>Acordos quitados</small><strong id="somaAcordosQuitados">R$ 0,00</strong></div>
+<div class="stat"><small>Acordos em andamento</small><strong id="somaAcordosAndamento">R$ 0,00</strong></div>
+</div></div>
 <div class="panel"><h2>Alertas de prazos e audiências</h2><div id="homeAlerts" class="notice">Carregando indicadores…</div><div id="upcomingAudiences"></div><div class="actions"><button class="btn secondary" onclick="go('prazos')">Ver todos os prazos e audiências</button><button class="btn secondary" onclick="printAudiences('upcoming')">Imprimir próximas audiências</button></div><p class="muted">Os alertas consideram os registros cadastrados neste sistema; não consultam automaticamente o PJe/eproc.</p></div>
 <div class="panel"><h2>Atalhos de segurança</h2><div class="actions"><button class="btn" onclick="go('processos')">Cadastrar processo</button><button class="btn secondary" onclick="go('backup')">Fazer backup agora</button><button class="btn secondary" onclick="go('testes')">Executar testes</button></div></div>
 <div class="panel"><h2>Atividade recente</h2><div id="recent"></div></div>
@@ -491,7 +499,16 @@ function renderUpcomingAudiences(prazos,ps){
 }
 
 async function refresh(){if(!db)return;const data=await allData();const ps=data.processos,partes=data.partes,prazos=data.prazos,docs=data.documentos,ac=data.acordos;window.__cachedProcesses=ps;fillProcessSelects(ps);await loadCustomOptions(data);const asel=$('pagamentoAcordo'), oldA=asel.value;asel.innerHTML='<option value="">Selecione um acordo</option>'+ac.map(a=>`<option value="${esc(a.id)}">${esc(a.descricao)} — ${money(a.total)}</option>`).join('');asel.value=oldA;
-$('nProcessos').textContent=ps.length;$('nPartes').textContent=partes.length;$('nPrazos').textContent=prazos.filter(x=>x.status==='Aberto').length;$('nDocs').textContent=docs.length;
+$('nProcessos').textContent=ps.length;$('nPartes').textContent=partes.length;
+ const somaCausas=ps.reduce((s,p)=>s+Number(p.valor||0),0);
+ const somaAcordos=ac.reduce((s,a)=>s+Number(a.total||0),0);
+ const somaAcordosQuitados=ac.filter(a=>a.status==='Quitado').reduce((s,a)=>s+Number(a.total||0),0);
+ const somaAcordosAndamento=ac.filter(a=>a.status==='Em andamento').reduce((s,a)=>s+Number(a.total||0),0);
+  $('somaCausasExibida').textContent=money(somaCausas);
+ $('totalAcordosExibido').textContent=ac.length;
+ $('somaAcordosExibida').textContent=money(somaAcordos);
+ $('somaAcordosQuitados').textContent=money(somaAcordosQuitados);
+ $('somaAcordosAndamento').textContent=money(somaAcordosAndamento);$('nPrazos').textContent=prazos.filter(x=>x.status==='Aberto').length;$('nDocs').textContent=docs.length;
 const today=localISODate(),over=prazos.filter(x=>x.status==='Aberto'&&x.data<today).length,todayN=prazos.filter(x=>x.status==='Aberto'&&x.data===today).length,soon=prazos.filter(x=>x.status==='Aberto'&&x.data>today&&daysUntil(x.data)<=3).length;
 $('homeAlerts').innerHTML=over?`<b class="fail">ATENÇÃO: ${over} prazo(s) vencido(s).</b> Confira a providência e atualize o status.`:todayN?`<b>HOJE: ${todayN} compromisso(s) com status aberto.</b> Confira os horários e providências.`:'Nenhum prazo aberto vencido identificado.';
 if(soon)$('homeAlerts').innerHTML+=`<br><b>Próximos 3 dias:</b> ${soon} prazo(s) ou compromisso(s).`;
@@ -506,7 +523,7 @@ $('listaTarefas').innerHTML=data.tarefas.sort((a,b)=>(a.vencimento||'').localeCo
 $('listaPecas').innerHTML=data.pecas.sort((a,b)=>(b.updatedAt||'').localeCompare(a.updatedAt||'')).map(p=>`<tr><td><b>${esc(p.titulo)}</b><br>${esc(p.tipo)}<br><span class="small">${esc(p.conteudo?'Minuta salva':'')}</span></td><td>${esc(processTitle(p.processoId,ps))}</td><td><span class="pill ${p.status==='Protocolada'?'green':p.status==='Pronta para protocolo'?'red':''}">${esc(p.status)}</span></td><td>Limite: ${dateBR(p.dataLimite)}<br>Protocolo: ${dateBR(p.dataProtocolo)}<br>${esc(p.protocolo||'')}</td><td>${p.arquivo?`<button class="btn secondary" onclick="downloadPiece('${p.id}')">${esc(p.arquivo.nome)}</button>`:'Sem anexo'}</td><td><button class="btn secondary" onclick="editRecord('pecas','${p.id}','formPeca')">Editar</button> <button class="btn danger" onclick="deleteRecord('pecas','${p.id}')">Excluir</button></td></tr>`).join('')||'<tr><td colspan="6">Nenhuma peça ou prova registrada.</td></tr>';
 $('listaPagamentos').innerHTML=data.pagamentos.sort((a,b)=>(a.vencimento||'').localeCompare(b.vencimento||'')).map(p=>{const a=ac.find(x=>x.id===p.acordoId);return `<tr><td>${esc(a?.descricao||'Acordo não encontrado')}<br>${esc(processTitle(a?.processoId,ps))}</td><td>${esc(p.parcelaNumero)}</td><td>${money(p.valor)}</td><td>Vence: ${dateBR(p.vencimento)}<br>Pago: ${dateBR(p.dataPagamento)}<br>${esc(p.comprovante||'')}</td><td><span class="pill ${p.status==='Pago'?'green':p.status==='Atrasado'?'red':''}">${esc(p.status)}</span></td><td><button class="btn secondary" onclick="editRecord('pagamentos','${p.id}','formPagamento')">Editar</button> <button class="btn danger" onclick="deleteRecord('pagamentos','${p.id}')">Excluir</button></td></tr>`;}).join('')||'<tr><td colspan="6">Nenhum pagamento registrado.</td></tr>';
 $('recent').innerHTML=data.auditoria.sort((a,b)=>(b.quando||'').localeCompare(a.quando||'')).slice(0,8).map(a=>`<div class="test-result"><b>${esc(a.acao)}</b> — ${esc(a.entidade)} <span class="muted">${dateBR((a.quando||'').slice(0,10))}</span><br><span class="small">${esc(a.descricao||'')}</span></div>`).join('')||'<p class="muted">Nenhuma atividade registrada ainda.</p>';
-$('reportSummary').innerHTML=`<h3>Resumo</h3><p>Processos: <b>${ps.length}</b> · Partes: <b>${partes.length}</b> · Prazos/compromissos: <b>${prazos.length}</b> · Documentos: <b>${docs.length}</b> · Acordos: <b>${ac.length}</b> · Movimentações: <b>${data.movimentacoes.length}</b> · Tarefas: <b>${data.tarefas.length}</b> · Peças/provas: <b>${data.pecas.length}</b> · Pagamentos: <b>${data.pagamentos.length}</b></p><div class="table-wrap"><table><thead><tr><th>Processo</th><th>Partes</th><th>Status</th><th>Valor</th></tr></thead><tbody>${ps.map(p=>`<tr><td>${esc(p.numero)}<br>${esc(p.juizo||'')}</td><td>${esc(p.autor||'—')} x ${esc(p.reu||'—')}</td><td>${esc(p.status||'')}</td><td>${money(p.valor)}</td></tr>`).join('')||'<tr><td colspan="4">Sem processos.</td></tr>'}</tbody></table></div>`;
+$('reportSummary').innerHTML=`<h3>Resumo financeiro</h3><p>Valor total das causas: <b>${money(somaCausas)}</b> · Valor total dos acordos: <b>${money(somaAcordos)}</b> · Acordos quitados: <b>${money(somaAcordosQuitados)}</b> · Acordos em andamento: <b>${money(somaAcordosAndamento)}</b></p><h3>Resumo dos cadastros</h3><p>Processos: <b>${ps.length}</b> · Partes: <b>${partes.length}</b> · Prazos/compromissos: <b>${prazos.length}</b> · Documentos: <b>${docs.length}</b> · Acordos: <b>${ac.length}</b> · Movimentações: <b>${data.movimentacoes.length}</b> · Tarefas: <b>${data.tarefas.length}</b> · Peças/provas: <b>${data.pecas.length}</b> · Pagamentos: <b>${data.pagamentos.length}</b></p><div class="table-wrap"><table><thead><tr><th>Processo</th><th>Partes</th><th>Status</th><th>Valor</th></tr></thead><tbody>${ps.map(p=>`<tr><td>${esc(p.numero)}<br>${esc(p.juizo||'')}</td><td>${esc(p.autor||'—')} x ${esc(p.reu||'—')}</td><td>${esc(p.status||'')}</td><td>${money(p.valor)}</td></tr>`).join('')||'<tr><td colspan="4">Sem processos.</td></tr>'}</tbody></table></div>`;
 $('schemaVersion').textContent=DB_VERSION;$('dbCounts').textContent=STORES.map(s=>s+': '+data[s].length).join(' · ');const info=await navigator.storage?.estimate?.().catch(()=>null);$('storageInfo').textContent=info?`Uso estimado do armazenamento do navegador: ${(info.usage/1024/1024).toFixed(2)} MB; cota estimada: ${(info.quota/1024/1024).toFixed(0)} MB.`:'O navegador não disponibilizou estimativa de armazenamento.';
 }
 let processSearchTimer=null;
@@ -579,4 +596,3 @@ window.addEventListener('unhandledrejection',e=>showError(e.reason));
 init();
 </script>
 </body></html>
-
